@@ -10,6 +10,7 @@ Turns the surface probability map of the public m7 nnU-Net into a cleaner surfac
 Usage
     python surface_postproc.py predict  MODEL_DIR  CT.tif  PROB.npy      (GPU, needs nnunetv2)
     python surface_postproc.py clean    PROB.npy   MASK.tif              (CPU)
+    python surface_postproc.py clean    PROB.zarr  MASK.zarr [LEVEL] [z0:z1,y0:y1,x0:x1]    (CPU, OME-Zarr, needs zarr)
     python surface_postproc.py score    MASK.tif   LABEL.tif             (needs topometrics)
     python surface_postproc.py selftest                                  (synthetic data only)
 
@@ -96,6 +97,9 @@ if __name__ == "__main__":
     command, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
     if command == "predict":
         np.save(args[2], predict(args[0], tifffile.imread(args[1])).astype(np.float32))
+    elif command == "clean" and args[1].rstrip("/").endswith(".zarr"):
+        from omezarr import clean_zarr
+        print(clean_zarr(args[0], args[1], int(args[2]) if len(args) > 2 else 0, args[3] if len(args) > 3 else None))
     elif command == "clean":
         tifffile.imwrite(args[1], clean(np.load(args[0])).astype(np.uint8), compression="zlib")
     elif command == "score":

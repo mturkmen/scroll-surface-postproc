@@ -30,6 +30,19 @@ Labelled volumes of the Kaggle "Surface Detection" set, scored with the organize
 
 Gain over the plain cut: +0.036 (95% bootstrap interval 0.023 to 0.048), better on 15 of 16 volumes.
 
+### By scroll
+
+The 16 test volumes come from four scrolls (`scroll_id` in the competition's `train.csv`). The mean score goes up on all four.
+
+| scroll_id | Test volumes | m7, cut at 0.5 | Plain hysteresis | All four steps | Better on |
+|---|---|---|---|---|---|
+| 34117 | 9 | 0.6505 | 0.6843 | **0.6960** | 9 of 9 |
+| 26010 | 3 | 0.7567 | 0.7650 | **0.7686** | 2 of 3 |
+| 26002 | 2 | 0.6376 | 0.6656 | **0.6767** | 2 of 2 |
+| 35360 | 2 | 0.6446 | 0.6627 | **0.6712** | 2 of 2 |
+
+Three scrolls have only 2 or 3 test volumes, so their rows are a check of direction, not a precise gain.
+
 ## Install
 
 ```bash
@@ -54,6 +67,31 @@ python surface_postproc.py clean prob.npy mask.tif
 python surface_postproc.py score mask.tif label.tif
 ```
 
+### OME-Zarr
+
+```bash
+pip install "zarr>=3" fsspec aiohttp      # the last two only to read from a URL
+
+# whole volume, or one resolution level and a crop (z0:z1,y0:y1,x0:x1)
+python surface_postproc.py clean prob.zarr mask.zarr
+python surface_postproc.py clean prob.zarr mask.zarr 0 7416:7800,7529:7913,6072:6456
+```
+
+- Reads OME-Zarr 0.4 (the format of the [data portal](https://scrollprize.org/data)) and 0.5, from a folder or a URL. Integer volumes are scaled to 0-1.
+- Writes OME-Zarr 0.4: 0 = background, 255 = surface, with smaller copies for viewers. A crop keeps its position in the scroll.
+- Works block by block, so a full scroll does not have to fit in memory. Each block is read with a margin of 64 voxels. A weak area whose strong voxels all lie outside that margin is not recovered.
+
+Checked on 384-voxel crops of the public m7 surface volumes of four more scrolls, read directly from the data portal (about 19 s per crop, download included):
+
+| Scroll | Volume shape (z, y, x) | Separate parts before | After |
+|---|---|---|---|
+| PHerc0268 | 14833, 12145, 12145 | 5107 | 58 |
+| PHerc0841 | 19400, 7703, 7703 | 493 | 20 |
+| PHerc0257 | 18872, 8388, 8388 | 1970 | 29 |
+| PHerc0332 | 8398, 3941, 3941 | 155 | 14 |
+
+On these crops the block-by-block result is identical to cleaning the crop at once. Note: the published volumes are already cut at 0.2 (values 0 and 255), so here only plugging and small-part removal act. Hysteresis needs the uncut probabilities. There are no labels for these crops, so the table shows that the tool runs on real scrolls, not that the surface is more correct.
+
 From Python, for the output of any surface model:
 
 ```python
@@ -63,7 +101,7 @@ mask = clean(prob)                                    # prob: float array (z, y,
 mask = clean(prob, low=0.25, high=0.70, min_size=500) # the same, with the settings written out
 ```
 
-Volumes are TIFF or NumPy arrays in (z, y, x) order. The tests use synthetic data only: `pip install pytest && pytest`.
+Arrays are in (z, y, x) order. The tests use synthetic data only: `pip install pytest && pytest`.
 
 ## Limits
 
@@ -71,12 +109,16 @@ Volumes are TIFF or NumPy arrays in (z, y, x) order. The tests use synthetic dat
 - The last +0.010 mixes mirroring, wider thresholds, plugging and cleaning. These were not tested one by one, and there is no interval for it.
 - m7 has most likely seen these volumes in training, so 0.704 is too high as an absolute number. Only the differences between rows are useful. There is no score on the hidden test set.
 - Sheets that touch each other are not separated.
-- OME-Zarr is not supported yet.
+- The scores were measured on the competition's TIFF volumes. OME-Zarr input gives the same mask on the same data (see the tests), but there are no labels to score the full scrolls.
 
 ## What did not work
 
 - **Repair network:** a small 3D U-Net that corrects the m7 output. On 4 check volumes it scored 0.692, against 0.704 for the four steps on the same volumes.
 - **Pointing each voxel to the middle of its own sheet**, to separate touching sheets. It worked on synthetic sheets. On 4 real volumes, Dice fell from 0.78 to between 0.44 and 0.60. One reason is the labels: where sheets touch, the label is one piece too, so separating them cannot raise this score.
+
+## Problems and ideas
+
+Please open an [issue](https://github.com/mturkmen/scroll-surface-postproc/issues), with the command, the volume and the crop if you can.
 
 ## Credits
 
